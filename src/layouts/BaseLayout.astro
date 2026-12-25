@@ -4,6 +4,7 @@ import SchemaLocalBusiness from '../components/seo/SchemaLocalBusiness.astro';
 import Header from '../components/layout/Header.astro';
 import Footer from '../components/layout/Footer.astro';
 import MobileNav from '../components/layout/MobileNav.astro';
+import HolidayNotice from '../components/ui/HolidayNotice.astro';
 import '../styles/global.css';
 
 interface Props {
@@ -77,6 +78,9 @@ const currentPath = Astro.url.pathname;
 
     <!-- Accessibility Skip Link -->
     <a href="#main-content" class="skip-link">Pular para o conteúdo principal</a>
+
+    <!-- Holiday Top Bar & Modal (auto-expires 05/01/2027) -->
+    <HolidayNotice isHome={currentPath === '/'} />
 
     <!-- Header Navigation -->
     <Header currentPath={currentPath} />

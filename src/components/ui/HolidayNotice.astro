@@ -1,0 +1,627 @@
+---
+import {
+  holidayArts,
+  HOLIDAY_EXPIRES_AT,
+  NEW_YEAR_SWITCH_AT,
+  HOLIDAY_SESSION_KEY
+} from '../../data/holidayNotice';
+
+interface Props {
+  isHome?: boolean;
+}
+
+const { isHome = false } = Astro.props;
+---
+
+<!-- Faixa Sazonal de Boas Festas & Horários -->
+<div class="holiday-top-bar" data-holiday-root>
+  <div class="container holiday-top-inner">
+    <p class="holiday-top-text" id="holiday-top-text">
+      <span aria-hidden="true">🎄</span>
+      <strong>Recesso de Natal:</strong> 24/12 até 12h · Fechado 25–26/12 · Retorno 28/12
+    </p>
+    <button
+      type="button"
+      class="holiday-top-btn"
+      data-open-holiday-tab="auto"
+    >
+      Ver avisos
+    </button>
+  </div>
+</div>
+
+<!-- Popup / Modal Inteligente com 3 Abas -->
+<div
+  id="holiday-modal"
+  class="holiday-modal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="holiday-modal-title"
+  hidden
+  data-holiday-root
+  data-is-home={isHome ? 'true' : 'false'}
+  data-expires-at={HOLIDAY_EXPIRES_AT}
+  data-switch-at={NEW_YEAR_SWITCH_AT}
+  data-session-key={HOLIDAY_SESSION_KEY}
+>
+  <div class="holiday-modal-backdrop" data-holiday-close></div>
+
+  <div class="holiday-modal-dialog" role="document" tabindex="-1">
+    <div class="holiday-modal-header">
+      <div class="holiday-modal-heading">
+        <span class="holiday-modal-kicker">Aviso Especial · 2026/2027</span>
+        <h2 id="holiday-modal-title" class="holiday-modal-title">
+          Boas Festas · Catonho Madeiras
+        </h2>
+      </div>
+      <button
+        type="button"
+        class="holiday-modal-close"
+        aria-label="Fechar aviso"
+        data-holiday-close
+      >
+        ×
+      </button>
+    </div>
+
+    <div class="holiday-tabs" role="tablist" aria-label="Avisos de fim de ano">
+      {holidayArts.map((art, index) => (
+        <button
+          type="button"
+          class:list={['holiday-tab', { 'is-active': index === 0 }]}
+          role="tab"
+          id={`holiday-tab-${art.id}`}
+          aria-selected={index === 0 ? 'true' : 'false'}
+          aria-controls={`holiday-panel-${art.id}`}
+          data-holiday-tab={art.id}
+        >
+          {art.tabLabel}
+        </button>
+      ))}
+    </div>
+
+    <div class="holiday-modal-stage">
+      {holidayArts.map((art, index) => (
+        <div
+          id={`holiday-panel-${art.id}`}
+          class:list={['holiday-panel', { 'is-active': index === 0 }]}
+          role="tabpanel"
+          aria-labelledby={`holiday-tab-${art.id}`}
+          hidden={index !== 0}
+          data-holiday-panel={art.id}
+        >
+          <picture class="holiday-picture">
+            <source srcset={art.webp} type="image/webp" />
+            <img
+              src={art.jpg}
+              alt={art.alt}
+              width={art.width}
+              height={art.height}
+              decoding="async"
+              class="holiday-modal-img"
+            />
+          </picture>
+        </div>
+      ))}
+    </div>
+
+    <div class="holiday-modal-footer">
+      <div class="holiday-nav-controls">
+        <button type="button" class="holiday-nav-btn" id="holiday-prev-btn" aria-label="Aviso anterior">
+          ← Anterior
+        </button>
+        <span class="holiday-counter" id="holiday-counter" aria-live="polite">1 / {holidayArts.length}</span>
+        <button type="button" class="holiday-nav-btn" id="holiday-next-btn" aria-label="Próximo aviso">
+          Próximo →
+        </button>
+      </div>
+      <button type="button" class="holiday-close-text-btn" data-holiday-close>
+        Fechar
+      </button>
+    </div>
+  </div>
+</div>
+
+<script is:inline>
+  (() => {
+    const modal = document.getElementById('holiday-modal');
+    if (!modal) return;
+
+    const expiresAt = Date.parse(modal.dataset.expiresAt || '');
+    const switchAt = Date.parse(modal.dataset.switchAt || '');
+    const sessionKey = modal.dataset.sessionKey || 'catonho_holiday_2026_seen';
+    const isHome = modal.dataset.isHome === 'true';
+
+    // Auto-expiração: oculta faixa, seção e modal após a data configurada
+    if (!Number.isNaN(expiresAt) && Date.now() >= expiresAt) {
+      document.querySelectorAll('[data-holiday-root]').forEach((el) => {
+        el.setAttribute('hidden', '');
+        el.style.display = 'none';
+      });
+      return;
+    }
+
+    const isNewYearPeriod = !Number.isNaN(switchAt) && Date.now() >= switchAt;
+    const defaultTab = isNewYearPeriod ? 'ano-novo' : 'mensagem';
+
+    // Atualiza texto da faixa no topo a partir de 28/12
+    const topText = document.getElementById('holiday-top-text');
+    if (topText && isNewYearPeriod) {
+      topText.innerHTML =
+        '<span aria-hidden="true">✨</span> <strong>Recesso de Ano Novo:</strong> 31/12 até 12h · Fechado 01–02/01 · Retorno 04/01';
+    }
+
+    const tabButtons = Array.from(modal.querySelectorAll('[data-holiday-tab]'));
+    const panels = Array.from(modal.querySelectorAll('[data-holiday-panel]'));
+    const prevBtn = document.getElementById('holiday-prev-btn');
+    const nextBtn = document.getElementById('holiday-next-btn');
+    const counter = document.getElementById('holiday-counter');
+    const tabOrder = tabButtons.map((btn) => btn.dataset.holidayTab);
+
+    let activeTab = defaultTab;
+    let lastFocusedEl = null;
+
+    const setActiveTab = (tabId) => {
+      const target = tabOrder.includes(tabId) ? tabId : defaultTab;
+      activeTab = target;
+      const idx = tabOrder.indexOf(target);
+
+      tabButtons.forEach((btn) => {
+        const selected = btn.dataset.holidayTab === target;
+        btn.classList.toggle('is-active', selected);
+        btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+        btn.tabIndex = selected ? 0 : -1;
+      });
+
+      panels.forEach((panel) => {
+        const selected = panel.dataset.holidayPanel === target;
+        panel.classList.toggle('is-active', selected);
+        panel.hidden = !selected;
+      });
+
+      if (counter && idx >= 0) {
+        counter.textContent = `${idx + 1} / ${tabOrder.length}`;
+      }
+    };
+
+    const markSeen = () => {
+      try {
+        sessionStorage.setItem(sessionKey, '1');
+      } catch {}
+    };
+
+    const hasSeen = () => {
+      try {
+        return sessionStorage.getItem(sessionKey) === '1';
+      } catch {
+        return false;
+      }
+    };
+
+    const openModal = (requestedTab = 'auto') => {
+      lastFocusedEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const nextTab = requestedTab === 'auto' ? defaultTab : requestedTab;
+      setActiveTab(nextTab);
+      modal.hidden = false;
+      document.body.style.overflow = 'hidden';
+      markSeen();
+
+      const dialog = modal.querySelector('.holiday-modal-dialog');
+      if (dialog instanceof HTMLElement) {
+        dialog.focus({ preventScroll: true });
+      }
+    };
+
+    const closeModal = () => {
+      if (modal.hidden) return;
+      modal.hidden = true;
+      document.body.style.overflow = '';
+      markSeen();
+      if (lastFocusedEl) {
+        lastFocusedEl.focus();
+        lastFocusedEl = null;
+      }
+    };
+
+    // Abas
+    tabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setActiveTab(btn.dataset.holidayTab);
+      });
+    });
+
+    // Anterior / Próximo
+    if (prevBtn) {
+      prevBtn.addEventListener('click', () => {
+        const idx = tabOrder.indexOf(activeTab);
+        const prevIdx = (idx - 1 + tabOrder.length) % tabOrder.length;
+        setActiveTab(tabOrder[prevIdx]);
+      });
+    }
+
+    if (nextBtn) {
+      nextBtn.addEventListener('click', () => {
+        const idx = tabOrder.indexOf(activeTab);
+        const nextIdx = (idx + 1) % tabOrder.length;
+        setActiveTab(tabOrder[nextIdx]);
+      });
+    }
+
+    // Fechar no X, botão Fechar e backdrop
+    modal.querySelectorAll('[data-holiday-close]').forEach((el) => {
+      el.addEventListener('click', closeModal);
+    });
+
+    // Fechar com Escape / navegar com setas quando aberto
+    document.addEventListener('keydown', (event) => {
+      if (modal.hidden) return;
+      if (event.key === 'Escape') {
+        closeModal();
+      } else if (event.key === 'ArrowRight') {
+        const idx = tabOrder.indexOf(activeTab);
+        setActiveTab(tabOrder[(idx + 1) % tabOrder.length]);
+      } else if (event.key === 'ArrowLeft') {
+        const idx = tabOrder.indexOf(activeTab);
+        setActiveTab(tabOrder[(idx - 1 + tabOrder.length) % tabOrder.length]);
+      }
+    });
+
+    // Delegação global para qualquer gatilho (faixa no topo ou cartões da seção)
+    document.addEventListener('click', (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const trigger = target.closest('[data-open-holiday-tab]');
+      if (!trigger) return;
+      event.preventDefault();
+      openModal(trigger.getAttribute('data-open-holiday-tab') || 'auto');
+    });
+
+    // Inicializa aba padrão
+    setActiveTab(defaultTab);
+
+    // Autoabertura 1x por sessão apenas na Home
+    if (isHome && !hasSeen()) {
+      window.setTimeout(() => {
+        if (modal.hidden && !hasSeen()) {
+          openModal(defaultTab);
+        }
+      }, 450);
+    }
+  })();
+</script>
+
+<style>
+  /* Faixa Sazonal no Topo */
+  .holiday-top-bar {
+    background: linear-gradient(90deg, #6b1515 0%, #8c1d1d 50%, #6b1515 100%);
+    color: #ffffff;
+    border-bottom: 2px solid #d4a843;
+    position: relative;
+    z-index: 101;
+  }
+
+  .holiday-top-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem 0.9rem;
+    padding-block: 0.5rem;
+    text-align: center;
+  }
+
+  .holiday-top-text {
+    margin: 0;
+    color: #ffffff;
+    font-size: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
+    line-height: 1.35;
+  }
+
+  .holiday-top-text strong {
+    color: #ffe3a0;
+    font-weight: 700;
+  }
+
+  .holiday-top-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.28rem 0.78rem;
+    background-color: #d4a843;
+    color: #2c140e;
+    border: 1px solid #f2cf78;
+    border-radius: 999px;
+    font-family: var(--font-body);
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color var(--transition-fast), transform var(--transition-fast);
+  }
+
+  .holiday-top-btn:hover {
+    background-color: #f0ca6b;
+    transform: translateY(-1px);
+  }
+
+  .holiday-top-btn:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+  }
+
+  /* Popup / Modal */
+  .holiday-modal[hidden] {
+    display: none;
+  }
+
+  .holiday-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-3);
+  }
+
+  .holiday-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background-color: rgba(15, 11, 8, 0.78);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+
+  .holiday-modal-dialog {
+    position: relative;
+    z-index: 1;
+    width: min(94vw, 468px);
+    max-height: 92dvh;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--color-paper-card);
+    border: 1.5px solid #d4a843;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+    overflow: hidden;
+  }
+
+  .holiday-modal-dialog:focus {
+    outline: none;
+  }
+
+  .holiday-modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: linear-gradient(90deg, #6b1515 0%, #8c1d1d 100%);
+    color: #ffffff;
+    border-bottom: 1.5px solid #d4a843;
+  }
+
+  .holiday-modal-heading {
+    min-width: 0;
+  }
+
+  .holiday-modal-kicker {
+    display: block;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #ffe3a0;
+    margin-bottom: 2px;
+  }
+
+  .holiday-modal-title {
+    margin: 0;
+    font-size: clamp(1rem, 0.92rem + 0.4vw, 1.2rem);
+    line-height: 1.2;
+    color: #ffffff;
+  }
+
+  .holiday-modal-close {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color var(--transition-fast);
+  }
+
+  .holiday-modal-close:hover {
+    background-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .holiday-modal-close:focus-visible {
+    outline: 2px solid #ffe3a0;
+    outline-offset: 2px;
+  }
+
+  /* Abas */
+  .holiday-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 0.5rem;
+    background-color: var(--color-paper-subtle);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .holiday-tab {
+    appearance: none;
+    padding: 0.5rem 0.4rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-paper-card);
+    color: var(--color-ink-secondary);
+    font-family: var(--font-body);
+    font-size: clamp(0.7rem, 0.65rem + 0.2vw, 0.78rem);
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+  }
+
+  .holiday-tab:hover {
+    color: var(--color-ink-primary);
+    border-color: #c29534;
+  }
+
+  .holiday-tab.is-active {
+    background-color: #7c1a1a;
+    border-color: #7c1a1a;
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  .holiday-tab:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+  }
+
+  /* Palco da Imagem */
+  .holiday-modal-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-3);
+    background-color: #faf7f2;
+    overflow: auto;
+  }
+
+  .holiday-panel {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .holiday-panel[hidden] {
+    display: none;
+  }
+
+  .holiday-picture {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .holiday-modal-img {
+    width: auto;
+    max-width: 100%;
+    max-height: min(66dvh, 580px);
+    height: auto;
+    object-fit: contain;
+    border-radius: var(--radius-sm);
+    background-color: #ffffff;
+    box-shadow: var(--shadow-card);
+  }
+
+  /* Rodapé do Modal */
+  .holiday-modal-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 0.65rem var(--space-4);
+    background-color: var(--color-paper-subtle);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .holiday-nav-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .holiday-nav-btn {
+    padding: 0.38rem 0.7rem;
+    background-color: var(--color-paper-card);
+    color: var(--color-ink-primary);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-body);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast);
+  }
+
+  .holiday-nav-btn:hover {
+    background-color: var(--color-paper-muted);
+    border-color: var(--color-ink-primary);
+  }
+
+  .holiday-counter {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--color-ink-secondary);
+    min-width: 2.5rem;
+    text-align: center;
+  }
+
+  .holiday-close-text-btn {
+    padding: 0.38rem 0.85rem;
+    background-color: var(--color-paper-dark);
+    color: #ffffff;
+    border: 1px solid var(--color-paper-dark);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-body);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color var(--transition-fast);
+  }
+
+  .holiday-close-text-btn:hover {
+    background-color: #000000;
+  }
+
+  @media (max-width: 639px) {
+    .holiday-top-inner {
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      padding-inline: var(--space-3);
+      padding-block: 0.4rem;
+      text-align: left;
+    }
+
+    .holiday-top-text {
+      font-size: 0.72rem;
+      line-height: 1.25;
+      min-width: 0;
+    }
+
+    .holiday-top-btn {
+      flex-shrink: 0;
+      padding: 0.3rem 0.65rem;
+      font-size: 0.7rem;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .holiday-modal-footer {
+      justify-content: center;
+    }
+  }
+</style>

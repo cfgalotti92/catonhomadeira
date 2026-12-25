@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import BlogCard from '../components/blog/BlogCard.astro';
+import HolidaySection from '../components/ui/HolidaySection.astro';
 import { getCollection } from 'astro:content';
 
 const allPosts = await getCollection('blog', ({ data }) => !data.draft);
@@ -196,6 +197,9 @@ const localPhotos = [
       </div>
     </div>
   </section>
+
+  <!-- Boas Festas & Horário Especial (auto-expira em 05/01/2027) -->
+  <HolidaySection />
 
   <!-- 2. Galeria da Estrutura Física & Tradição -->
   <section class="section-local-gallery">
